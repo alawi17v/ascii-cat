@@ -29,6 +29,13 @@ brew install --cask alawi17v/ascii-cat/ascii-cat
 A later version comes with `brew upgrade --cask ascii-cat`. To remove it, run
 `brew uninstall --cask ascii-cat`, and add `--zap` to forget the saved options too.
 
+### Download
+
+Download `AsciiCat.saver.zip` from the
+[latest release](https://github.com/alawi17v/ascii-cat/releases/latest), unzip it,
+and double-click `AsciiCat.saver`. macOS asks whether to install it for you or for
+all users. Then see [If macOS won't open it](#if-macos-wont-open-it).
+
 ### From Source
 
 You need Xcode Command Line Tools (`xcode-select --install`)
@@ -42,6 +49,27 @@ make install
 This builds a universal `AsciiCat.saver`, copies it to `~/Library/Screen Savers`
 and restarts the screen saver host. `make run` opens the saver in a window if you
 want a look before installing, and `make uninstall` removes it.
+
+### If macOS won't open it
+
+A release that isn't notarized by Apple can be blocked. A copy that came from
+the internet, through Homebrew or the download above, is marked as quarantined,
+and if it isn't notarized macOS may
+say it can't check the saver for malicious software, show an error in its place,
+or leave the screen blank. Building from source avoids this.
+
+To clear the mark on your copy and restart the screen saver host, run:
+
+```bash
+xattr -dr com.apple.quarantine ~/Library/Screen\ Savers/AsciiCat.saver
+killall legacyScreenSaver WallpaperAgent
+```
+
+If you installed it for all users, the saver is in `/Library/Screen Savers`
+instead, and the `xattr` command needs `sudo`.
+
+Only do this for a copy you got from this repository's releases or its Homebrew
+tap. The code is all here if you'd rather read it or build it yourself.
 
 ## Turn it on
 

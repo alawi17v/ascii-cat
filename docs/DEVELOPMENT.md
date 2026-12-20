@@ -46,6 +46,7 @@ Files adapted from ascii-reef keep a credit line at the top.
 | `make thumbnail`             | Remakes the System Settings thumbnails                    |
 | `make demo`                  | Remakes `docs/demo.gif` (needs ffmpeg)                    |
 | `make zip`                   | Zips the saver for a release                              |
+| `make release`               | Clean build, checks, zip, and the cask's version and sha256 |
 
 ## Useful renders
 
@@ -69,7 +70,7 @@ when run by macOS, or under `~/Library/Application Support` when run by the
 host. The saver re-reads the file when it changes, so the Options window and a
 running saver stay in step.
 
-## Releasing for Homebrew
+## Releasing
 
 The cask lives in `packaging/homebrew/Casks/ascii-cat.rb`. Releases are made by
 the Release workflow when a `v<version>` tag is pushed: it signs with a
@@ -85,6 +86,12 @@ To do it by hand instead:
 4. `make zip`, then attach `build/AsciiCat.saver.zip` to a GitHub release tagged `v<version>`.
 5. Put `shasum -a 256 build/AsciiCat.saver.zip` into the cask's `sha256`.
 6. Copy the cask to `Casks/ascii-cat.rb` in the tap repository.
+
+Without a Developer ID, `make release` makes an ad-hoc signed release: a clean
+build, `make check`, the zip, and the cask's version and sha256 set to match.
+Upload the very zip it measured, since a rebuilt zip has a different sha256 and
+`brew install` then fails with a checksum mismatch. People who install that
+release need the quarantine steps in the README.
 
 An ad-hoc signed saver (plain `make`) is fine for your own Mac, but a copy
 downloaded through Homebrew is quarantined, and macOS will refuse to load it
