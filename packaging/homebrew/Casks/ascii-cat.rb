@@ -20,8 +20,8 @@ cask "ascii-cat" do
   end
 
   caveats <<~EOS
-    ASCII Cat is not notarized by Apple yet, so macOS may refuse to load it.
-    If the screen saver shows an error or a blank screen, run:
+    If this release of ASCII Cat is not notarized by Apple, macOS may refuse
+    to load it. If the screen saver shows an error or a blank screen, run:
       xattr -dr com.apple.quarantine ~/Library/Screen\\ Savers/AsciiCat.saver
       killall legacyScreenSaver WallpaperAgent
   EOS

@@ -1,0 +1,167 @@
+# Builds, signs with a Developer ID, notarizes and publishes AsciiCat.saver,
+# then updates the Homebrew cask in alawi17v/homebrew-ascii-cat.
+#
+# Pushing a tag like v0.2.0 runs the whole release. Running the workflow by hand
+# (Actions > Release > Run workflow) is a dry run: it signs and notarizes the
+# current commit and keeps the zip as a workflow artifact, but publishes nothing.
+#
+# The secrets it needs are listed in docs/RELEASING.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the GitHub release
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  ZIP: build/AsciiCat.saver.zip
+  SAVER: build/AsciiCat.saver
+  PUBLISH: ${{ github.event_name == 'push' }}
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the tag matches Info.plist and the cask
+        if: env.PUBLISH == 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          plist_version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' macos/Resources/Info.plist)
+          cask_version=$(sed -n 's/^  version "\(.*\)"$/\1/p' packaging/homebrew/Casks/ascii-cat.rb)
+          echo "tag=$TAG plist=$plist_version cask=$cask_version"
+          if [ "$TAG" != "v$plist_version" ] || [ "$TAG" != "v$cask_version" ]; then
+            echo "::error::Tag $TAG does not match Info.plist ($plist_version) and the cask ($cask_version). Raise both first."
+            exit 1
+          fi
+
+      - name: Run the engine checks
+        run: |
+          make build/check
+          build/check
+
+      - name: Import the Developer ID certificate
+        env:
+          CERT_P12_BASE64: ${{ secrets.DEVELOPER_ID_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          keychain_password=$(openssl rand -base64 24)
+          echo "::add-mask::$keychain_password"
+          printf '%s' "$CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CERT_PASSWORD" \
+            -T /usr/bin/codesign -f pkcs12
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+
+          identity=$(security find-identity -v -p codesigning "$keychain" \
+            | awk '/Developer ID Application/ { print $2; exit }')
+          if [ -z "$identity" ]; then
+            echo "::error::No 'Developer ID Application' identity found in the certificate."
+            exit 1
+          fi
+          echo "SIGN_ID=$identity" >> "$GITHUB_ENV"
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Build and sign
+        run: |
+          make saver SIGN_ID="$SIGN_ID" SIGN_FLAGS="--options runtime --timestamp"
+          codesign --verify --strict --verbose=2 "$SAVER"
+          codesign -dv --verbose=2 "$SAVER" 2>&1 | grep -E 'Authority|TeamIdentifier|Timestamp|flags'
+
+      - name: Notarize and staple
+        env:
+          API_KEY_P8_BASE64: ${{ secrets.NOTARY_API_KEY_P8_BASE64 }}
+          API_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s' "$API_KEY_P8_BASE64" | base64 --decode > "$key"
+
+          # notarytool takes a zip; the stapled saver is zipped again afterwards
+          ditto -c -k --keepParent "$SAVER" "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" \
+            --key "$key" --key-id "$API_KEY_ID" --issuer "$API_ISSUER_ID" \
+            --wait --timeout 30m --output-format json | tee "$RUNNER_TEMP/notary.json"
+
+          status=$(plutil -extract status raw "$RUNNER_TEMP/notary.json" || true)
+          if [ "$status" != "Accepted" ]; then
+            id=$(plutil -extract id raw "$RUNNER_TEMP/notary.json" || true)
+            if [ -n "$id" ]; then
+              xcrun notarytool log "$id" --key "$key" --key-id "$API_KEY_ID" --issuer "$API_ISSUER_ID" || true
+            fi
+            rm -f "$key"
+            echo "::error::Notarization finished with status '$status'."
+            exit 1
+          fi
+          rm -f "$key"
+
+          xcrun stapler staple "$SAVER"
+          xcrun stapler validate "$SAVER"
+
+      - name: Zip
+        run: |
+          make zip
+          shasum -a 256 "$ZIP" | tee "$RUNNER_TEMP/sha256.txt"
+          echo "SHA256=$(cut -d ' ' -f 1 "$RUNNER_TEMP/sha256.txt")" >> "$GITHUB_ENV"
+
+      - name: Keep the zip (dry run)
+        if: env.PUBLISH != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AsciiCat.saver
+          path: build/AsciiCat.saver.zip
+
+      - name: Publish the GitHub release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" "$ZIP" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "ASCII Cat ${TAG#v}" --generate-notes
+
+      - name: Update the Homebrew tap
+        if: env.PUBLISH == 'true'
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          tap="$RUNNER_TEMP/tap"
+          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/alawi17v/homebrew-ascii-cat.git" "$tap"
+          mkdir -p "$tap/Casks"
+          sed -e "s/^  version \".*\"$/  version \"$version\"/" \
+              -e "s/^  sha256 \".*\"$/  sha256 \"$SHA256\"/" \
+              packaging/homebrew/Casks/ascii-cat.rb > "$tap/Casks/ascii-cat.rb"
+          cd "$tap"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/ascii-cat.rb
+          if git diff --cached --quiet; then
+            echo "The tap already has this cask."
+          else
+            git commit -m "ascii-cat $version"
+            git push origin HEAD
+          fi
+
+      - name: Remove the keychain
+        if: always()
+        run: |
+          if [ -n "${KEYCHAIN:-}" ]; then security delete-keychain "$KEYCHAIN" || true; fi

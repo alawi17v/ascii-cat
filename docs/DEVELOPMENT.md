@@ -72,22 +72,27 @@ running saver stay in step.
 
 ## Releasing
 
-The cask lives in `packaging/homebrew/Casks/ascii-cat.rb`. For a release:
+The cask lives in `packaging/homebrew/Casks/ascii-cat.rb`. Releases are made by
+the Release workflow when a `v<version>` tag is pushed: it signs with a
+Developer ID, notarizes, publishes the zip and updates the tap repository
+`alawi17v/homebrew-ascii-cat`. See [RELEASING.md](RELEASING.md) for the steps
+and the secrets it needs.
 
-1. Raise `CFBundleShortVersionString` (and `CFBundleVersion`) in `macos/Resources/Info.plist`.
-2. `make release`. It builds from clean, runs `make check`, zips the saver to
-   `build/AsciiCat.saver.zip`, and writes the version and the zip's sha256 into the cask.
-3. Commit the Info.plist and cask changes, tag the commit `v<version>` and push the tag.
-4. Create a GitHub release from that tag and attach `build/AsciiCat.saver.zip`.
-   The name must stay `AsciiCat.saver.zip`, since the cask's URL points at it.
-5. Copy the cask to `Casks/ascii-cat.rb` in the tap repository `alawi17v/homebrew-ascii-cat`.
-6. Check it: `brew install --cask alawi17v/ascii-cat/ascii-cat` on a Mac, and see
-   that the saver shows up and runs.
+To do it by hand instead:
 
-Upload the very zip that `make release` measured. A rebuilt zip has a different
-sha256, and `brew install` then fails with a checksum mismatch.
+1. Raise the version in `macos/Resources/Info.plist` and in the cask.
+2. `make SIGN_ID="Developer ID Application: …" SIGN_FLAGS="--options runtime --timestamp"`.
+3. Zip the saver, `xcrun notarytool submit` the zip, then `xcrun stapler staple` the saver.
+4. `make zip`, then attach `build/AsciiCat.saver.zip` to a GitHub release tagged `v<version>`.
+5. Put `shasum -a 256 build/AsciiCat.saver.zip` into the cask's `sha256`.
+6. Copy the cask to `Casks/ascii-cat.rb` in the tap repository.
 
-The saver is only ad-hoc signed today. A copy downloaded through Homebrew is
-quarantined, and macOS will refuse to load it until it is signed with a
-Developer ID and notarized (`make SIGN_ID="Developer ID Application: …"`, then
-`xcrun notarytool submit` on the zip and `xcrun stapler staple` on the saver).
+Without a Developer ID, `make release` makes an ad-hoc signed release: a clean
+build, `make check`, the zip, and the cask's version and sha256 set to match.
+Upload the very zip it measured, since a rebuilt zip has a different sha256 and
+`brew install` then fails with a checksum mismatch. People who install that
+release need the quarantine steps in the README.
+
+An ad-hoc signed saver (plain `make`) is fine for your own Mac, but a copy
+downloaded through Homebrew is quarantined, and macOS will refuse to load it
+unless it is signed with a Developer ID and notarized.

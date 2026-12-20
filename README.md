@@ -52,8 +52,9 @@ want a look before installing, and `make uninstall` removes it.
 
 ### If macOS won't open it
 
-ASCII Cat is not notarized by Apple yet. A copy that came from the internet,
-through Homebrew or the download above, is marked as quarantined, and macOS may
+A release that isn't notarized by Apple can be blocked. A copy that came from
+the internet, through Homebrew or the download above, is marked as quarantined,
+and if it isn't notarized macOS may
 say it can't check the saver for malicious software, show an error in its place,
 or leave the screen blank. Building from source avoids this.
 
