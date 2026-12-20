@@ -199,14 +199,20 @@ final class Cat {
         let moving = min(abs(speed) * 3, 1) * (1 - p.sit) * (1 - p.lie)
         let bob = 0.006 * sin(phase * TAU * 2) * moving
         let lift = leap.height
-        let hipL = V3.zero + F * hip.f + U * (hip.h + bob + lift) + S * (p.wiggle * sin(time * 15) * 0.014)
-        let shL = V3.zero + F * sh.f + U * (sh.h + bob * 0.6 + lift)
+        let hipUp: Float = hip.h + bob + lift
+        let wiggle: Float = p.wiggle * sin(time * 15) * 0.014
+        let hipL: V3 = F * hip.f + U * hipUp + S * wiggle
+        let shUp: Float = sh.h + bob * 0.6 + lift
+        let shL: V3 = F * sh.f + U * shUp
         let d = shL - hipL
         let Fs = norm(d, F)
         let Ub = norm(Ur - Fs * simd_dot(Ur, Fs), U)
         let arch = lerp(0.012, -0.006, p.crouch) * (1 - p.sit)
-        let spineL = [hipL - Fs * 0.07 - Ub * 0.008, hipL, hipL + d * 0.33 + Ub * arch, hipL + d * 0.66 + Ub * arch,
-                      shL, shL + Fs * 0.045 + Ub * 0.02]
+        let tailEnd: V3 = hipL - Fs * 0.07 - Ub * 0.008
+        let back1: V3 = hipL + d * 0.33 + Ub * arch
+        let back2: V3 = hipL + d * 0.66 + Ub * arch
+        let withers: V3 = shL + Fs * 0.045 + Ub * 0.02
+        let spineL: [V3] = [tailEnd, hipL, back1, back2, shL, withers]
         spine = spineL.map(w)
         let neckBase = shL + Fs * 0.045 + Ub * 0.025
 
@@ -247,8 +253,14 @@ final class Cat {
         for i in 0..<4 {
             let front = i < 2
             let s: Float = i % 2 == 0 ? -1 : 1
-            anchors[i] = front ? shL + Sr * (s * 0.042) - Ub * 0.035 : hipL + Sr * (s * 0.048) - Ub * 0.02
-            var f = front ? F * (sh.f + 0.01) + S * (s * 0.042) : F * hip.f + S * (s * 0.05)
+            var f: V3
+            if front {
+                anchors[i] = shL + Sr * (s * 0.042) - Ub * 0.035
+                f = F * (sh.f + 0.01) + S * (s * 0.042)
+            } else {
+                anchors[i] = hipL + Sr * (s * 0.048) - Ub * 0.02
+                f = F * hip.f + S * (s * 0.05)
+            }
             // stepping
             let ph = (phase + fwdOff[i]).truncatingRemainder(dividingBy: 1)
             let swing: Float = 0.36
@@ -262,23 +274,39 @@ final class Cat {
             }
             // turning on the spot: the feet step round
             let turnStep = turnRate * 0.03 * (front ? 1 : -1)
-            f += (F * (x * stride) + S * (x * turnStep * (abs(speed) < 0.05 ? 1 : 0)) + U * up) * gaitAmt
+            let onSpot: Float = abs(speed) < 0.05 ? 1 : 0
+            let step: V3 = F * (x * stride) + S * (x * turnStep * onSpot) + U * up
+            f += step * gaitAmt
             // a play bow
             if front { f += F * (0.14 * p.stretch) }
             // sitting
-            let sitF = front ? F * 0.1 + S * (s * 0.032) : F * 0.01 + S * (s * 0.066)
+            let sitF: V3
+            if front { sitF = F * 0.1 + S * (s * 0.032) } else { sitF = F * 0.01 + S * (s * 0.066) }
             f = lerp(f, sitF, p.sit)
             // a loaf: tucked under
-            let loafF = front ? F * 0.11 + S * (s * 0.028) + U * 0.018 : F * -0.07 + S * (s * 0.075) + U * 0.02
+            let loafF: V3
+            if front {
+                loafF = F * 0.11 + S * (s * 0.028) + U * 0.018
+            } else {
+                loafF = F * -0.07 + S * (s * 0.075) + U * 0.02
+            }
             f = lerp(f, loafF, p.loaf)
             // lying on its side: the legs out to the side, the hind ones kicking
-            var lieF = anchors[i] - Ur * 0.15 + F * (front ? 0.05 : -0.03)
-            if !front { lieF += F * (0.07 * p.kick * sin(time * 15 + s)) - Ur * (0.03 * p.kick * cos(time * 15 + s)) }
+            let lieOut: Float = front ? 0.05 : -0.03
+            var lieF: V3 = anchors[i] - Ur * 0.15 + F * lieOut
+            if !front {
+                let kickPhase: Float = time * 15 + s
+                let kickF: Float = 0.07 * p.kick * sin(kickPhase)
+                let kickU: Float = 0.03 * p.kick * cos(kickPhase)
+                lieF += F * kickF - Ur * kickU
+            }
             lieF.y = max(lieF.y, 0.02)
             f = lerp(f, lieF, p.lie)
             // in the air: stretched out
             if leap.amount > 0 {
-                let air = anchors[i] + (front ? F * 0.13 - U * 0.08 : -F * 0.13 - U * 0.07)
+                let stretchOut: V3
+                if front { stretchOut = F * 0.13 - U * 0.08 } else { stretchOut = F * -0.13 - U * 0.07 }
+                let air: V3 = anchors[i] + stretchOut
                 f = lerp(f, air, sin(.pi * leap.amount))
             }
             targets[i] = f

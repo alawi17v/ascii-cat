@@ -283,7 +283,8 @@ final class CatScene {
             cells[i * 4 + 1] = UInt8(clamp01(c.y) * 255)
             cells[i * 4 + 2] = UInt8(clamp01(c.z) * 255)
             cells[i * 4 + 3] = g > 32 && g < 127 ? g - 32 : 0
-            glowA[i] = c * (ink(g) * luma(c))
+            let weight: Float = ink(g) * luma(c)
+            glowA[i] = c * weight
         }
         blurH(&glowA, &glowB, blurAcross.0)
         blurH(&glowB, &glowA, blurAcross.1)
