@@ -71,14 +71,21 @@ running saver stay in step.
 
 ## Releasing for Homebrew
 
-The cask lives in `packaging/homebrew/Casks/ascii-cat.rb`. For a release:
+The cask lives in `packaging/homebrew/Casks/ascii-cat.rb`. Releases are made by
+the Release workflow when a `v<version>` tag is pushed: it signs with a
+Developer ID, notarizes, publishes the zip and updates the tap repository
+`alawi17v/homebrew-ascii-cat`. See [RELEASING.md](RELEASING.md) for the steps
+and the secrets it needs.
+
+To do it by hand instead:
 
 1. Raise the version in `macos/Resources/Info.plist` and in the cask.
-2. `make zip`, then attach `build/AsciiCat.saver.zip` to a GitHub release tagged `v<version>`.
-3. Put `shasum -a 256 build/AsciiCat.saver.zip` into the cask's `sha256`.
-4. Copy the cask to `Casks/ascii-cat.rb` in the tap repository `alawi17v/homebrew-ascii-cat`.
+2. `make SIGN_ID="Developer ID Application: …" SIGN_FLAGS="--options runtime --timestamp"`.
+3. Zip the saver, `xcrun notarytool submit` the zip, then `xcrun stapler staple` the saver.
+4. `make zip`, then attach `build/AsciiCat.saver.zip` to a GitHub release tagged `v<version>`.
+5. Put `shasum -a 256 build/AsciiCat.saver.zip` into the cask's `sha256`.
+6. Copy the cask to `Casks/ascii-cat.rb` in the tap repository.
 
-The saver is only ad-hoc signed today. A copy downloaded through Homebrew is
-quarantined, and macOS will refuse to load it until it is signed with a
-Developer ID and notarized (`make SIGN_ID="Developer ID Application: …"`, then
-`xcrun notarytool submit` on the zip and `xcrun stapler staple` on the saver).
+An ad-hoc signed saver (plain `make`) is fine for your own Mac, but a copy
+downloaded through Homebrew is quarantined, and macOS will refuse to load it
+unless it is signed with a Developer ID and notarized.
