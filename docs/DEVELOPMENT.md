@@ -46,6 +46,7 @@ Files adapted from ascii-reef keep a credit line at the top.
 | `make thumbnail`             | Remakes the System Settings thumbnails                    |
 | `make demo`                  | Remakes `docs/demo.gif` (needs ffmpeg)                    |
 | `make zip`                   | Zips the saver for a release                              |
+| `make release`               | Clean build, checks, zip, and the cask's version and sha256 |
 
 ## Useful renders
 
@@ -69,14 +70,22 @@ when run by macOS, or under `~/Library/Application Support` when run by the
 host. The saver re-reads the file when it changes, so the Options window and a
 running saver stay in step.
 
-## Releasing for Homebrew
+## Releasing
 
 The cask lives in `packaging/homebrew/Casks/ascii-cat.rb`. For a release:
 
-1. Raise the version in `macos/Resources/Info.plist` and in the cask.
-2. `make zip`, then attach `build/AsciiCat.saver.zip` to a GitHub release tagged `v<version>`.
-3. Put `shasum -a 256 build/AsciiCat.saver.zip` into the cask's `sha256`.
-4. Copy the cask to `Casks/ascii-cat.rb` in the tap repository `alawi17v/homebrew-ascii-cat`.
+1. Raise `CFBundleShortVersionString` (and `CFBundleVersion`) in `macos/Resources/Info.plist`.
+2. `make release`. It builds from clean, runs `make check`, zips the saver to
+   `build/AsciiCat.saver.zip`, and writes the version and the zip's sha256 into the cask.
+3. Commit the Info.plist and cask changes, tag the commit `v<version>` and push the tag.
+4. Create a GitHub release from that tag and attach `build/AsciiCat.saver.zip`.
+   The name must stay `AsciiCat.saver.zip`, since the cask's URL points at it.
+5. Copy the cask to `Casks/ascii-cat.rb` in the tap repository `alawi17v/homebrew-ascii-cat`.
+6. Check it: `brew install --cask alawi17v/ascii-cat/ascii-cat` on a Mac, and see
+   that the saver shows up and runs.
+
+Upload the very zip that `make release` measured. A rebuilt zip has a different
+sha256, and `brew install` then fails with a checksum mismatch.
 
 The saver is only ad-hoc signed today. A copy downloaded through Homebrew is
 quarantined, and macOS will refuse to load it until it is signed with a

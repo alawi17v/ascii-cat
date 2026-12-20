@@ -13,7 +13,7 @@ SOURCES   := $(COMMON) $(wildcard macos/Sources/*.swift)
 INSTALL_DIR := $(HOME)/Library/Screen Savers
 SIGN_ID   ?= -
 
-.PHONY: all saver install uninstall run stage check frame thumbnail demo zip clean
+.PHONY: all saver install uninstall run stage check frame thumbnail demo zip release clean
 
 all: saver
 
@@ -81,6 +81,17 @@ thumbnail: build/cat-render
 
 zip: $(SAVER)
 	cd build && rm -f $(NAME).saver.zip && ditto -c -k --keepParent $(NAME).saver $(NAME).saver.zip
+
+# a clean build, checked and zipped, with the cask's version and sha256 set to match
+CASK     := packaging/homebrew/Casks/ascii-cat.rb
+VERSION   = $(shell /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' macos/Resources/Info.plist)
+
+release: clean
+	$(MAKE) check zip
+	@sha=$$(shasum -a 256 build/$(NAME).saver.zip | cut -d' ' -f1); \
+	perl -pi -e 's/^(\s*version ")[^"]*"/$${1}$(VERSION)"/; s/^(\s*sha256 ")[^"]*"/$${1}'"$$sha"'"/' $(CASK); \
+	echo "v$(VERSION)  build/$(NAME).saver.zip  sha256 $$sha"; \
+	echo "updated $(CASK)"
 
 clean:
 	rm -rf build
