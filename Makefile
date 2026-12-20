@@ -12,6 +12,8 @@ CORE      := $(COMMON) macos/Sources/Renderer.swift
 SOURCES   := $(COMMON) $(wildcard macos/Sources/*.swift)
 INSTALL_DIR := $(HOME)/Library/Screen Savers
 SIGN_ID   ?= -
+# extra codesign flags; releases add --options runtime --timestamp for notarization
+SIGN_FLAGS ?=
 
 .PHONY: all saver install uninstall run stage check frame thumbnail demo zip clean
 
@@ -30,7 +32,7 @@ $(SAVER): $(foreach a,$(ARCHS),build/$(a)/$(NAME)) macos/Resources/Info.plist
 	lipo -create $(foreach a,$(ARCHS),build/$(a)/$(NAME)) -output $@/Contents/MacOS/$(NAME)
 	cp macos/Resources/Info.plist $@/Contents/Info.plist
 	@if [ -f macos/Resources/thumbnail.png ]; then cp macos/Resources/thumbnail*.png $@/Contents/Resources/; fi
-	codesign --force --sign "$(SIGN_ID)" $@
+	codesign --force $(SIGN_FLAGS) --sign "$(SIGN_ID)" $@
 	@echo "built $@"
 
 install: $(SAVER)
