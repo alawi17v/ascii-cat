@@ -13,9 +13,10 @@ concurrency:
 
 jobs:
   check:
-    # Apple silicon runner: it has a (paravirtual) Metal device, which the
-    # bundle checks in `make check` need to draw frames.
-    runs-on: macos-15
+    # Apple silicon runner with Xcode 26: Swift 6.1 from Xcode 16 times out
+    # type-checking the vector math in Cat.swift. It also has a (paravirtual)
+    # Metal device, which the bundle checks in `make check` need to draw frames.
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
